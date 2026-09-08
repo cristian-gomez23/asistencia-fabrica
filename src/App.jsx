@@ -3163,7 +3163,8 @@ function AppMain({ session }) {
                 enMano:           d.totalACobrar - reciboA,
               };
             })
-            .filter(Boolean);
+            .filter(Boolean)
+            .sort((a,b)=>(a.nombre||"").localeCompare(b.nombre||"","es",{sensitivity:"base"}));
 
           const totBasico     = filas.reduce((s,f)=>s+f.sueldoBasico,0);
           const totAdicional  = filas.reduce((s,f)=>s+f.totalAdicionales,0);
@@ -3232,7 +3233,9 @@ function AppMain({ session }) {
                       const dCalc = calcularLiquidacion(p, empCalcs, { desde: mesDesde, hasta: mesHasta });
                       const d = snap ? { ...dCalc, ...snap } : dCalc;
                       return { emp, p, d };
-                    }).filter(Boolean);
+                    }).filter(Boolean)
+                      .sort((a,b)=>((a.p.nombreDisplay||cap(a.emp.nombre))||"")
+                        .localeCompare((b.p.nombreDisplay||cap(b.emp.nombre))||"","es",{sensitivity:"base"}));
                     const sufijo = resumenMes ? `_${resumenMes}` : "";
                     exportLiqDetalleXLSX(datos, sufijo);
                   }} style={{...S.btnS,display:"flex",alignItems:"center",gap:6}}>
