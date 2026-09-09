@@ -414,8 +414,12 @@ function buildStyledSheet(rows, cols) {
     (row||[]).forEach((cell, c) => {
       if (!cell) return;
       const [v, s] = cell;
-      const isNum = typeof v === "number" && isFinite(v);
-      ws[XLSXS.utils.encode_cell({r,c})] = { v: isNum ? v : String(v), t: isNum ? "n" : "s", s: s || XST.label };
+      // Celda sin valor y sin estilo → se omite (evita que aparezca "null").
+      // Celda sin valor pero CON estilo → se escribe vacía para conservar el relleno.
+      if (v == null && !s) return;
+      const val = v == null ? "" : v;
+      const isNum = typeof val === "number" && isFinite(val);
+      ws[XLSXS.utils.encode_cell({r,c})] = { v: isNum ? val : String(val), t: isNum ? "n" : "s", s: s || XST.label };
     });
   });
   ws["!ref"]  = XLSXS.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(rows.length-1,0),c:cols.length-1}});
@@ -476,6 +480,124 @@ function exportCircularesXLSX(emps, getP) {
 
   const hoy = new Date().toISOString().slice(0,10);
   XLSXS.writeFile(wb, `circulares_${hoy}.xlsx`);
+}
+
+/* ─── Exportar circulares a PDF — una página por empleado ─────────────────── */
+// Abre una ventana de impresión (window.print) con el mismo contenido que el
+// Excel de circulares. El usuario guarda como PDF desde el diálogo del navegador.
+function exportCircularesPDF(emps, getP) {
+  const conDatos = emps.filter(e => getP(e.empNo).sueldoBasico);
+  if (!conDatos.length) { alert("No hay circulares con datos para exportar."); return; }
+
+  const today = new Date().toLocaleDateString("es-AR");
+  const esc = s => String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const $ = n => "$" + (+n).toLocaleString("es-AR",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+  const filaAd = (label, importe, calc, hl) => `
+    <tr${hl?' class="hl"':''}>
+      <td class="ad-label">${esc(label)}</td>
+      <td class="ad-money">${$(importe)}</td>
+      <td class="ad-calc">${esc(calc)}</td>
+    </tr>`;
+
+  const paginas = conDatos.map(emp => {
+    const p = getP(emp.empNo);
+    const sueldo       = parseFloat(p.sueldoBasico)  || 0;
+    const divisor      = parseFloat(p.divisorHora)   || 8;
+    const valorDia     = parseFloat(p.valorDia)      || sueldo/22;
+    const valorHora    = parseFloat(p.valorHora)     || valorDia/divisor;
+    const valorHoraExt = parseFloat(p.valorHoraExt)  || valorHora*1.5;
+    const valorDiaFinde= parseFloat(p.valorDiaFinde) || sueldo/22;
+    const salida       = emp.salida  || "16:30";
+    const entrada      = emp.entrada || "06:00";
+    const nombre       = p.nombreDisplay || cap(emp.nombre);
+    const ingreso      = p.ingreso ? new Date(p.ingreso+"T12:00:00").toLocaleDateString("es-AR") : "—";
+
+    const obs = p.observaciones
+      ? `<div class="section" style="margin-top:16px">OBSERVACIONES</div>
+         <div class="obs">${String(p.observaciones).split("\n").filter(Boolean).map(l=>`<div>· ${esc(l)}</div>`).join("")}</div>`
+      : "";
+
+    return `
+    <div class="page">
+      <hr class="gold-line"/>
+      <div class="title-row">
+        <div class="doc-title">Circular — ${esc(nombre.toUpperCase())} <span class="empno">(N°${esc(emp.empNo)})</span></div>
+        <div class="doc-meta">
+          Área: <b>${esc(p.area||"—")}</b> · Período circular: <b>${esc(p.periodoCircular||"—")}</b><br>
+          Emitido: ${esc(today)}
+        </div>
+      </div>
+
+      <div class="section">DATOS GENERALES</div>
+      <table class="datos">
+        <tr><td class="label">Sueldo bruto</td><td class="value money">${$(sueldo)}</td></tr>
+        <tr><td class="label">Horario</td><td class="value">Lunes a Sábados ${esc(entrada)} a ${esc(salida)} hs</td></tr>
+        <tr><td class="label">Fecha ingreso</td><td class="value">${esc(ingreso)}</td></tr>
+      </table>
+
+      <div class="section" style="margin-top:16px">ADICIONALES Y DESCUENTOS</div>
+      <table class="ad">
+        <thead><tr><th>Concepto</th><th style="text-align:right">Importe</th><th>Cálculo</th></tr></thead>
+        <tbody>
+          ${filaAd("Valor a descontar por día de falta", valorDia, "Sueldo / 22")}
+          ${filaAd("Valor hora de referencia", valorHora, `Valor día / ${divisor} hs`, true)}
+          ${filaAd("Feriados trabajados", valorDia, `Sueldo / 22 · hasta las ${salida} hs`)}
+          ${filaAd("Sábados", valorDiaFinde, "Sueldo / 22 · 08 a 14 hs")}
+          ${filaAd("Horas extras", valorHoraExt, `Valor hora × 1.5 · a partir de las ${salida} hs`)}
+        </tbody>
+      </table>
+
+      <div class="section gold" style="margin-top:16px">CÓMO SE CALCULA EL VALOR DE LA HORA</div>
+      <table class="ad">
+        <tbody>
+          ${filaAd("1) Valor día = Sueldo bruto / 22", valorDia, `= $${Math.round(sueldo).toLocaleString("es-AR")} / 22`)}
+          ${filaAd(`2) Valor hora = Valor día / ${divisor} hs de jornada`, valorHora, `= $${valorDia.toLocaleString("es-AR",{maximumFractionDigits:2})} / ${divisor}`, true)}
+          ${filaAd("3) Hora extra = Valor hora × 1.5", valorHoraExt, `= $${valorHora.toLocaleString("es-AR",{maximumFractionDigits:2})} × 1.5`)}
+        </tbody>
+      </table>
+      ${obs}
+    </div>`;
+  }).join("");
+
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+  <title>Circulares — ${esc(today)}</title>
+  <style>
+    @page { size:A4 portrait; margin:14mm 12mm; }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Helvetica Neue',Arial,sans-serif;background:#fff;color:#1a1a1a;font-size:11.5px}
+    .page{padding:6px 4px;page-break-after:always}
+    .page:last-child{page-break-after:auto}
+    .gold-line{border:none;border-top:3px solid #b08a2e;margin:0 0 12px}
+    .title-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px;gap:12px}
+    .doc-title{font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:0.3px}
+    .empno{font-weight:400;color:#888;font-size:12px}
+    .doc-meta{font-size:10px;color:#555;text-align:right;line-height:1.8;white-space:nowrap}
+    .section{background:#1a1a1a;color:#fff;font-size:10px;font-weight:700;letter-spacing:0.06em;padding:6px 10px}
+    .section.gold{background:#b08a2e}
+    table{width:100%;border-collapse:collapse}
+    .datos td{padding:6px 10px;border-bottom:1px solid #eee}
+    .datos .label{color:#475467;width:40%}
+    .datos .value{font-weight:700}
+    .money{font-family:'Courier New',monospace}
+    .ad th{background:#f2f2f2;font-size:9px;letter-spacing:0.05em;text-align:left;padding:6px 10px;color:#555}
+    .ad td{padding:6px 10px;border-bottom:1px solid #eee;vertical-align:middle}
+    .ad .ad-label{width:44%}
+    .ad .ad-money{width:20%;text-align:right;font-family:'Courier New',monospace;font-weight:700;color:#1a3a6b}
+    .ad .ad-calc{font-size:9.5px;font-style:italic;color:#98a2b3}
+    .ad tr.hl td{background:#fef3c7;color:#92400e}
+    .ad tr.hl .ad-money{color:#92400e}
+    .ad tr.hl .ad-calc{color:#92400e;font-style:normal}
+    .obs{padding:8px 10px;font-size:10.5px;color:#444;line-height:1.7;border:1px solid #eee;border-top:none}
+    @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  </style></head><body>${paginas}</body></html>`;
+
+  const win = window.open("", "_blank", "width=920,height=780");
+  if (!win) { alert("El navegador bloqueó la ventana emergente. Permití pop-ups para exportar el PDF."); return; }
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { win.print(); }, 500);
 }
 
 /* ─── Exportar liquidaciones a Excel — una hoja por empleado ──────────────── */
@@ -2689,6 +2811,10 @@ function AppMain({ session }) {
                   <button onClick={()=>exportCircularesXLSX(activeEmps, getP)}
                     style={{...S.btnS,display:"flex",alignItems:"center",gap:6}}>
                     <span style={{fontSize:14,lineHeight:1}}>↓</span> Exportar circulares (Excel)
+                  </button>
+                  <button onClick={()=>exportCircularesPDF(activeEmps, getP)}
+                    style={{...S.btnS,display:"flex",alignItems:"center",gap:6}}>
+                    <span style={{fontSize:14,lineHeight:1}}>🖨</span> Exportar circulares (PDF)
                   </button>
                   {circHist.length>0 && (
                     <button onClick={()=>setVerPlanillaHist(v=>!v)}
