@@ -874,19 +874,30 @@ const SB_HEADERS = (write=false) => ({
 // Devuelve un array si la lectura fue OK (puede estar vacío), o null si hubo
 // un error real de red/permiso. Esto permite distinguir "no hay datos todavía"
 // de "no me pude conectar".
+// Supabase devuelve como máximo 1000 filas por pedido (aunque se pida limit=10000).
+// Por eso se lee en páginas de 1000, con un orden fijo para no saltear ni repetir filas.
+const SB_ORDEN = { registros: "id", empleados: "emp_no", dias_especiales: "fecha", correcciones: "id",
+                   liquidaciones: "emp_no,periodo", liq_params: "emp_no", circular_historico: "id" };
 async function sbFetch(table, params="") {
   if (!SB_URL || !SB_KEY) return null;
+  const PAGINA = 1000;
+  const base = params.split("&").filter(p => p && !/^limit=|^offset=/.test(p));
+  if (!base.some(p => p.startsWith("order=")) && SB_ORDEN[table]) base.push(`order=${SB_ORDEN[table]}`);
+  const todo = [];
   try {
-    const res = await fetch(`${SB_URL}/rest/v1/${table}?${params}`, {
-      headers: SB_HEADERS(false),
-    });
-    if (!res.ok) {
-      let body = ""; try { body = await res.text(); } catch {}
-      console.error(`[Supabase] Error al leer "${table}": HTTP ${res.status} ${body}`.trim());
-      if (res.status === 401) _reportAuthError();
-      return null;
+    for (let desde = 0; ; desde += PAGINA) {
+      const q = [...base, `limit=${PAGINA}`, `offset=${desde}`].join("&");
+      const res = await fetch(`${SB_URL}/rest/v1/${table}?${q}`, { headers: SB_HEADERS(false) });
+      if (!res.ok) {
+        let body = ""; try { body = await res.text(); } catch {}
+        console.error(`[Supabase] Error al leer "${table}": HTTP ${res.status} ${body}`.trim());
+        if (res.status === 401) _reportAuthError();
+        return null;
+      }
+      const filas = await res.json();
+      todo.push(...filas);
+      if (filas.length < PAGINA) return todo;
     }
-    return await res.json();
   } catch (err) {
     console.error(`[Supabase] Error de red al leer "${table}":`, err?.message || err);
     return null;
@@ -1230,7 +1241,7 @@ function AppMain({ session }) {
     if (!SB_URL || !SB_KEY) return;
     setSbLoading(true);
     Promise.all([
-      sbFetch("registros","select=*&limit=10000"),
+      sbFetch("registros","select=*"),
       sbFetch("empleados","select=*"),
       sbFetch("dias_especiales","select=*"),
       sbFetch("correcciones","select=*"),
