@@ -427,6 +427,49 @@ function buildStyledSheet(rows, cols) {
   return ws;
 }
 
+/* ─── Constructores de hojas — los usan los exports individuales y el
+   Excel unificado, así las tres planillas salen siempre iguales ────────── */
+function buildCircularSheet(emp, p, today) {
+  const sueldo       = parseFloat(p.sueldoBasico)  || 0;
+  const divisor      = parseFloat(p.divisorHora)   || 8;
+  const valorDia     = parseFloat(p.valorDia)      || sueldo/22;
+  const valorHora    = parseFloat(p.valorHora)     || valorDia/divisor;
+  const valorHoraExt = parseFloat(p.valorHoraExt)  || valorHora*1.5;
+  const valorDiaFinde= parseFloat(p.valorDiaFinde) || sueldo/22;
+  const salida       = emp.salida  || "16:30";
+  const entrada      = emp.entrada || "06:00";
+  const nombre       = p.nombreDisplay || cap(emp.nombre);
+
+  const rows = [
+    [[`CIRCULAR — ${nombre.toUpperCase()}  (N°${emp.empNo})`, XST.title]],
+    [[`Área: ${p.area||"—"}   ·   Período circular: ${p.periodoCircular||"—"}   ·   Emitido: ${today}`, XST.meta]],
+    [],
+    [["DATOS GENERALES", XST.section],[null],[null],[null]],
+    [["Sueldo bruto", XST.label],[sueldo, XST.moneyB]],
+    [["Horario", XST.label],[`Lunes a Sábados ${entrada} a ${salida} hs`, XST.value]],
+    [["Fecha ingreso", XST.label],[p.ingreso ? new Date(p.ingreso+"T12:00:00").toLocaleDateString("es-AR") : "—", XST.value]],
+    [],
+    [["ADICIONALES Y DESCUENTOS", XST.section],["Importe", XST.section],["Cálculo", XST.section],[null]],
+    [["Valor a descontar por día de falta", XST.label],[valorDia, XST.money],["Sueldo / 22", XST.note]],
+    [["Valor hora de referencia", XST.hl],[valorHora, XST.hlMoney],[`Valor día / ${divisor} hs`, XST.hlCalc]],
+    [["Feriados trabajados", XST.label],[valorDia, XST.money],[`Sueldo / 22 · hasta las ${salida} hs`, XST.note]],
+    [["Sábados", XST.label],[valorDiaFinde, XST.money],["Sueldo / 22 · 08 a 14 hs", XST.note]],
+    [["Horas extras", XST.label],[valorHoraExt, XST.money],[`Valor hora × 1.5 · a partir de las ${salida} hs`, XST.note]],
+    [],
+    [["CÓMO SE CALCULA EL VALOR DE LA HORA", XST.gold],[null],[null],[null]],
+    [["1) Valor día = Sueldo bruto / 22", XST.labelB],[valorDia, XST.moneyB],[`= $${Math.round(sueldo).toLocaleString("es-AR")} / 22`, XST.note]],
+    [[`2) Valor hora = Valor día / ${divisor} hs de jornada`, XST.hl],[valorHora, XST.hlMoney],[`= $${valorDia.toLocaleString("es-AR",{maximumFractionDigits:2})} / ${divisor}`, XST.hlCalc]],
+    [["3) Hora extra = Valor hora × 1.5", XST.labelB],[valorHoraExt, XST.moneyB],[`= $${valorHora.toLocaleString("es-AR",{maximumFractionDigits:2})} × 1.5`, XST.note]],
+  ];
+  if (p.observaciones) {
+    rows.push([]);
+    rows.push([["OBSERVACIONES", XST.section],[null],[null],[null]]);
+    String(p.observaciones).split("\n").filter(Boolean).forEach(l=>rows.push([[`· ${l}`, XST.label]]));
+  }
+
+  return buildStyledSheet(rows, [42, 16, 38, 6]);
+}
+
 /* ─── Exportar circulares a Excel — una hoja por empleado ─────────────────── */
 function exportCircularesXLSX(emps, getP) {
   const conDatos = emps.filter(e => getP(e.empNo).sueldoBasico);
@@ -437,45 +480,8 @@ function exportCircularesXLSX(emps, getP) {
 
   for (const emp of conDatos) {
     const p = getP(emp.empNo);
-    const sueldo       = parseFloat(p.sueldoBasico)  || 0;
-    const divisor      = parseFloat(p.divisorHora)   || 8;
-    const valorDia     = parseFloat(p.valorDia)      || sueldo/22;
-    const valorHora    = parseFloat(p.valorHora)     || valorDia/divisor;
-    const valorHoraExt = parseFloat(p.valorHoraExt)  || valorHora*1.5;
-    const valorDiaFinde= parseFloat(p.valorDiaFinde) || sueldo/22;
-    const salida       = emp.salida  || "16:30";
-    const entrada      = emp.entrada || "06:00";
-    const nombre       = p.nombreDisplay || cap(emp.nombre);
-
-    const rows = [
-      [[`CIRCULAR — ${nombre.toUpperCase()}  (N°${emp.empNo})`, XST.title]],
-      [[`Área: ${p.area||"—"}   ·   Período circular: ${p.periodoCircular||"—"}   ·   Emitido: ${today}`, XST.meta]],
-      [],
-      [["DATOS GENERALES", XST.section],[null],[null],[null]],
-      [["Sueldo bruto", XST.label],[sueldo, XST.moneyB]],
-      [["Horario", XST.label],[`Lunes a Sábados ${entrada} a ${salida} hs`, XST.value]],
-      [["Fecha ingreso", XST.label],[p.ingreso ? new Date(p.ingreso+"T12:00:00").toLocaleDateString("es-AR") : "—", XST.value]],
-      [],
-      [["ADICIONALES Y DESCUENTOS", XST.section],["Importe", XST.section],["Cálculo", XST.section],[null]],
-      [["Valor a descontar por día de falta", XST.label],[valorDia, XST.money],["Sueldo / 22", XST.note]],
-      [["Valor hora de referencia", XST.hl],[valorHora, XST.hlMoney],[`Valor día / ${divisor} hs`, XST.hlCalc]],
-      [["Feriados trabajados", XST.label],[valorDia, XST.money],[`Sueldo / 22 · hasta las ${salida} hs`, XST.note]],
-      [["Sábados", XST.label],[valorDiaFinde, XST.money],["Sueldo / 22 · 08 a 14 hs", XST.note]],
-      [["Horas extras", XST.label],[valorHoraExt, XST.money],[`Valor hora × 1.5 · a partir de las ${salida} hs`, XST.note]],
-      [],
-      [["CÓMO SE CALCULA EL VALOR DE LA HORA", XST.gold],[null],[null],[null]],
-      [["1) Valor día = Sueldo bruto / 22", XST.labelB],[valorDia, XST.moneyB],[`= $${Math.round(sueldo).toLocaleString("es-AR")} / 22`, XST.note]],
-      [[`2) Valor hora = Valor día / ${divisor} hs de jornada`, XST.hl],[valorHora, XST.hlMoney],[`= $${valorDia.toLocaleString("es-AR",{maximumFractionDigits:2})} / ${divisor}`, XST.hlCalc]],
-      [["3) Hora extra = Valor hora × 1.5", XST.labelB],[valorHoraExt, XST.moneyB],[`= $${valorHora.toLocaleString("es-AR",{maximumFractionDigits:2})} × 1.5`, XST.note]],
-    ];
-    if (p.observaciones) {
-      rows.push([]);
-      rows.push([["OBSERVACIONES", XST.section],[null],[null],[null]]);
-      String(p.observaciones).split("\n").filter(Boolean).forEach(l=>rows.push([[`· ${l}`, XST.label]]));
-    }
-
-    const ws = buildStyledSheet(rows, [42, 16, 38, 6]);
-    XLSXS.utils.book_append_sheet(wb, ws, sheetNameSafe(`${emp.empNo} ${nombre}`));
+    const nombre = p.nombreDisplay || cap(emp.nombre);
+    XLSXS.utils.book_append_sheet(wb, buildCircularSheet(emp, p, today), sheetNameSafe(`${emp.empNo} ${nombre}`));
   }
 
   const hoy = new Date().toISOString().slice(0,10);
@@ -600,6 +606,62 @@ function exportCircularesPDF(emps, getP) {
   setTimeout(() => { win.print(); }, 500);
 }
 
+function buildLiqSheet(emp, p, d, today) {
+  const nombre  = p.nombreDisplay || cap(emp.nombre);
+  const reciboA = parseFloat(p.reciboA) || 0;
+  const enMano  = Math.round((d.totalACobrar - reciboA) * 100) / 100; // sin ruido de centavos (-0,00)
+  const divisor = parseFloat(p.divisorHora) || 8;
+  const money = (n, st) => n > 0 ? [n, st] : ["—", XST.cant];
+
+  const rows = [
+    [[`PLANILLA LIQUIDACIÓN SUELDOS — ${nombre.toUpperCase()}  (N°${emp.empNo})`, XST.title]],
+    [[`Período: ${d.periodo||"—"}   ·   ${d.desde||"inicio"} → ${d.hasta||"fin"}   ·   Ingreso: ${d.ingreso||"—"}   ·   Emitido: ${today}`, XST.meta]],
+    [],
+    [["Elemento / Descripción", XST.section],["Cantidad", XST.section],["Valor unit.", XST.section],["Importe", XST.section]],
+    [["SUELDO BÁSICO", XST.sub],[null],[null],[d.importeSueldo, XST.subMoney]],
+    [["ADICIONALES", XST.sub],[null],[null],[null]],
+  ];
+  const det = (label, cant, val, imp, redOrColor) => {
+    if (!(imp > 0)) return;
+    rows.push([[`   ${label}`, XST.label],[cant||"—", XST.cant],[val>0?val:"—", val>0?XST.money:XST.cant],[imp, redOrColor||XST.money]]);
+  };
+  det("Horas extra (reloj)",  d.horasExtraDisplay,       d.valorHoraExt, d.impExtrasReloj ?? d.valorHoraExt*d.horasExtra);
+  det("Horas extra (manual)", d.horasExtraManualDisplay, d.valorHoraExt, d.importeExtraManual);
+  det("Días finde/especiales",d.diasFinde,               d.valorDiaFinde,d.importeFinde);
+  det("Feriados",             d.feriados,                d.valorDia,     d.importeFeriados);
+  det("SAC",                  null,                      0,              d.sac);
+  det("Premio individual",    null, 0, d.premioIndividual);
+  det("Premio área",          null, 0, d.premioArea);
+  det("Premio presentismo",   null, 0, d.premioPresentismo);
+  det("Monotributo",          null, 0, d.monotributo);
+  det("Vacaciones",           d.vacaciones,              d.valorDia,     d.importeVacaciones);
+  rows.push([["Subtotal adicionales", XST.sub],[null],[null],[d.totalAdicionales, XST.subMoney]]);
+  rows.push([["SUELDO + ADICIONALES", XST.labelB],[null],[null],[d.subtotal, XST.moneyB]]);
+  rows.push([["DESCUENTOS", XST.sub],[null],[null],[null]]);
+  if (d.descDemoras>0)  rows.push([["   Llegadas tarde (fracc. de 15 min)", XST.label],[d.fraccionesDemora, XST.cant],[d.valorHora/4, XST.moneyRed],[d.descDemoras, XST.moneyRed]]);
+  if (d.descSalTemp>0)  rows.push([["   Retiros anticipados (fracc. de 15 min)", XST.label],[d.fraccionesSalTemp, XST.cant],[d.valorHora/4, XST.moneyRed],[d.descSalTemp, XST.moneyRed]]);
+  if (d.descAusencias>0)rows.push([["   Ausencias (días de falta)", XST.label],[d.ausencias, XST.cant],[d.valorDia, XST.moneyRed],[d.descAusencias, XST.moneyRed]]);
+  rows.push([["Total descuentos", XST.sub],[null],[null], d.totalDescuentos>0 ? [d.totalDescuentos, XST.moneyRedB] : ["—", XST.cant]]);
+  const adels = (d.adelantos||[]).filter(a=>parseFloat(a.monto)>0);
+  if (adels.length) {
+    rows.push([["ADELANTOS", XST.sub],[null],[null],[null]]);
+    adels.forEach(a=>rows.push([[`   ${a.desc||"Adelanto"}`, XST.label],[null],[null],[parseFloat(a.monto), XST.money]]));
+    rows.push([["Total adelantos", XST.sub],[null],[null],[d.adelanto, XST.subMoney]]);
+  }
+  rows.push([[`TOTAL A COBRAR — ${d.periodo||""}`, XST.gold],[null, XST.gold],[null, XST.gold],[d.totalACobrar, XST.goldMoney]]);
+  rows.push([]);
+  rows.push([["FORMA DE PAGO", XST.section],[null],[null],[null]]);
+  rows.push([["Transferencia", XST.label],[null],[null], money(reciboA, XST.moneyB)]);
+  rows.push([["Efectivo", XST.labelB],[null],[null],[enMano, enMano<0?XST.moneyRedB:XST.moneyGreen]]);
+  rows.push([]);
+  rows.push([["CÓMO SE CALCULA EL VALOR DE LA HORA", XST.gold],[null],[null],[null]]);
+  rows.push([["1) Valor día = Sueldo bruto / 22", XST.labelB],[null],[null],[d.valorDia, XST.moneyB]]);
+  rows.push([[`2) Valor hora = Valor día / ${divisor} hs de jornada`, XST.hl],[null, XST.hl],[null, XST.hl],[d.valorHora, XST.hlMoney]]);
+  rows.push([["3) Hora extra = Valor hora × 1.5", XST.labelB],[null],[null],[d.valorHoraExt, XST.moneyB]]);
+  rows.push([["Los descuentos por demora/retiro se calculan por fracción de 15 min = Valor hora / 4", XST.note]]);
+  return buildStyledSheet(rows, [42, 12, 14, 16]);
+}
+
 /* ─── Exportar liquidaciones a Excel — una hoja por empleado ──────────────── */
 // datos: [{emp, p, d}] donde d = calcularLiquidacion(...) (+ snapshot si el período está cerrado)
 function exportLiqDetalleXLSX(datos, sufijo) {
@@ -609,61 +671,8 @@ function exportLiqDetalleXLSX(datos, sufijo) {
   const wb = XLSXS.utils.book_new();
 
   for (const { emp, p, d } of datos) {
-    const nombre  = p.nombreDisplay || cap(emp.nombre);
-    const reciboA = parseFloat(p.reciboA) || 0;
-    const enMano  = d.totalACobrar - reciboA;
-    const divisor = parseFloat(p.divisorHora) || 8;
-    const money = (n, st) => n > 0 ? [n, st] : ["—", XST.cant];
-
-    const rows = [
-      [[`PLANILLA LIQUIDACIÓN SUELDOS — ${nombre.toUpperCase()}  (N°${emp.empNo})`, XST.title]],
-      [[`Período: ${d.periodo||"—"}   ·   ${d.desde||"inicio"} → ${d.hasta||"fin"}   ·   Ingreso: ${d.ingreso||"—"}   ·   Emitido: ${today}`, XST.meta]],
-      [],
-      [["Elemento / Descripción", XST.section],["Cantidad", XST.section],["Valor unit.", XST.section],["Importe", XST.section]],
-      [["SUELDO BÁSICO", XST.sub],[null],[null],[d.importeSueldo, XST.subMoney]],
-      [["ADICIONALES", XST.sub],[null],[null],[null]],
-    ];
-    const det = (label, cant, val, imp, redOrColor) => {
-      if (!(imp > 0)) return;
-      rows.push([[`   ${label}`, XST.label],[cant||"—", XST.cant],[val>0?val:"—", val>0?XST.money:XST.cant],[imp, redOrColor||XST.money]]);
-    };
-    det("Horas extra (reloj)",  d.horasExtraDisplay,       d.valorHoraExt, d.impExtrasReloj ?? d.valorHoraExt*d.horasExtra);
-    det("Horas extra (manual)", d.horasExtraManualDisplay, d.valorHoraExt, d.importeExtraManual);
-    det("Días finde/especiales",d.diasFinde,               d.valorDiaFinde,d.importeFinde);
-    det("Feriados",             d.feriados,                d.valorDia,     d.importeFeriados);
-    det("SAC",                  null,                      0,              d.sac);
-    det("Premio individual",    null, 0, d.premioIndividual);
-    det("Premio área",          null, 0, d.premioArea);
-    det("Premio presentismo",   null, 0, d.premioPresentismo);
-    det("Monotributo",          null, 0, d.monotributo);
-    det("Vacaciones",           d.vacaciones,              d.valorDia,     d.importeVacaciones);
-    rows.push([["Subtotal adicionales", XST.sub],[null],[null],[d.totalAdicionales, XST.subMoney]]);
-    rows.push([["SUELDO + ADICIONALES", XST.labelB],[null],[null],[d.subtotal, XST.moneyB]]);
-    rows.push([["DESCUENTOS", XST.sub],[null],[null],[null]]);
-    if (d.descDemoras>0)  rows.push([["   Llegadas tarde (fracc. de 15 min)", XST.label],[d.fraccionesDemora, XST.cant],[d.valorHora/4, XST.moneyRed],[d.descDemoras, XST.moneyRed]]);
-    if (d.descSalTemp>0)  rows.push([["   Retiros anticipados (fracc. de 15 min)", XST.label],[d.fraccionesSalTemp, XST.cant],[d.valorHora/4, XST.moneyRed],[d.descSalTemp, XST.moneyRed]]);
-    if (d.descAusencias>0)rows.push([["   Ausencias (días de falta)", XST.label],[d.ausencias, XST.cant],[d.valorDia, XST.moneyRed],[d.descAusencias, XST.moneyRed]]);
-    rows.push([["Total descuentos", XST.sub],[null],[null], d.totalDescuentos>0 ? [d.totalDescuentos, XST.moneyRedB] : ["—", XST.cant]]);
-    const adels = (d.adelantos||[]).filter(a=>parseFloat(a.monto)>0);
-    if (adels.length) {
-      rows.push([["ADELANTOS", XST.sub],[null],[null],[null]]);
-      adels.forEach(a=>rows.push([[`   ${a.desc||"Adelanto"}`, XST.label],[null],[null],[parseFloat(a.monto), XST.money]]));
-      rows.push([["Total adelantos", XST.sub],[null],[null],[d.adelanto, XST.subMoney]]);
-    }
-    rows.push([[`TOTAL A COBRAR — ${d.periodo||""}`, XST.gold],[null, XST.gold],[null, XST.gold],[d.totalACobrar, XST.goldMoney]]);
-    rows.push([]);
-    rows.push([["FORMA DE PAGO", XST.section],[null],[null],[null]]);
-    rows.push([["Transferencia", XST.label],[null],[null], money(reciboA, XST.moneyB)]);
-    rows.push([["Efectivo", XST.labelB],[null],[null],[enMano, enMano<0?XST.moneyRedB:XST.moneyGreen]]);
-    rows.push([]);
-    rows.push([["CÓMO SE CALCULA EL VALOR DE LA HORA", XST.gold],[null],[null],[null]]);
-    rows.push([["1) Valor día = Sueldo bruto / 22", XST.labelB],[null],[null],[d.valorDia, XST.moneyB]]);
-    rows.push([[`2) Valor hora = Valor día / ${divisor} hs de jornada`, XST.hl],[null, XST.hl],[null, XST.hl],[d.valorHora, XST.hlMoney]]);
-    rows.push([["3) Hora extra = Valor hora × 1.5", XST.labelB],[null],[null],[d.valorHoraExt, XST.moneyB]]);
-    rows.push([["Los descuentos por demora/retiro se calculan por fracción de 15 min = Valor hora / 4", XST.note]]);
-
-    const ws = buildStyledSheet(rows, [42, 12, 14, 16]);
-    XLSXS.utils.book_append_sheet(wb, ws, sheetNameSafe(`${emp.empNo} ${nombre}`));
+    const nombre = p.nombreDisplay || cap(emp.nombre);
+    XLSXS.utils.book_append_sheet(wb, buildLiqSheet(emp, p, d, today), sheetNameSafe(`${emp.empNo} ${nombre}`));
   }
 
   XLSXS.writeFile(wb, `liquidaciones_detalle${sufijo||""}.xlsx`);
@@ -675,9 +684,8 @@ const MESES_LARGO  = ["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","
 const AUSENCIA_LABEL = { aus_just:"Ausencia justificada", aus_injust:"Ausencia injustificada", deuda_hs:"Salida anticipada" };
 function sheetNameSafe(s){ return s.replace(/[\\/?*[\]:]/g,"").slice(0,31).trim()||"Empleado"; }
 
-function exportRegistrosPorEmpleado(recs, employees, manualSalidas, specialDays){
-  if(!recs.length){ alert("No hay registros para exportar con los filtros actuales."); return; }
-
+// Hoja de asistencia de UN empleado (recsEmp = sus registros ya filtrados por período)
+function buildHorarioSheet(empNo, recsEmp, emp, manualSalidas, specialDays){
   /* estilos */
   const BD  = s => ({top:{style:s,color:{rgb:"D4DBE4"}},bottom:{style:s,color:{rgb:"D4DBE4"}},left:{style:s,color:{rgb:"D4DBE4"}},right:{style:s,color:{rgb:"D4DBE4"}}});
   const ST = {
@@ -707,6 +715,129 @@ function exportRegistrosPorEmpleado(recs, employees, manualSalidas, specialDays)
   const HEADERS = ["Día","Fecha","Entrada","Salida","En jornada","Hs. extra","Demora","Sal. temprana","A recuperar","Ausencia","Observación"];
   const NCOLS = HEADERS.length;
 
+  const rows = [...recsEmp].sort((a,b)=>a.fecha.localeCompare(b.fecha));
+
+  const ws = {};
+  const merges = [];
+  let R = 0;
+  const put = (r,c,cell)=>{ ws[XLSXS.utils.encode_cell({r,c})] = cell; };
+  const fila = (cells)=>{ cells.forEach((cell,c)=>put(R,c,cell)); R++; };
+  const filaMerge = (cell,alto)=>{ merges.push({s:{r:R,c:0},e:{r:R,c:NCOLS-1}});
+    put(R,0,cell); for(let c=1;c<NCOLS;c++) put(R,c,{v:"",t:"s",s:cell.s}); R++; };
+
+  /* ── Encabezado de la hoja ── */
+  filaMerge({v:"PYG S.R.L. — REGISTRO DE ASISTENCIA", t:"s", s:ST.titulo});
+  filaMerge({v:`N° ${empNo} · ${cap(rows[0].nombre)} — ${cap(emp?.tipo||"operario")} · Horario ref. ${emp?.entrada||"06:00"} a ${emp?.salida||"16:30"}`, t:"s", s:ST.subtit});
+  filaMerge({v:`Período: ${rows[0].fecha} a ${rows[rows.length-1].fecha} · Generado el ${new Date().toLocaleDateString("es-AR")}`, t:"s", s:ST.meta});
+  R++; // fila en blanco
+
+  /* ── Agrupar por mes ── */
+  const porMes = {};
+  for(const r of rows)(porMes[r.fecha.slice(0,7)] ||= []).push(r);
+
+  const gran = {dias:0, jornada:0, extra:0, demora:0, salTemp:0};
+
+  for(const mesKey of Object.keys(porMes).sort()){
+    const mesRows = porMes[mesKey];
+    const [y,m] = mesKey.split("-");
+    filaMerge({v:`${MESES_LARGO[+m-1]} ${y}`, t:"s", s:ST.mes});
+    fila(HEADERS.map(h=>({v:h,t:"s",s:ST.head})));
+
+    const sub = {dias:0, jornada:0, extra:0, demora:0, salTemp:0};
+
+    // Completar días sin registro entre el primero y el último del mes
+    const porFecha = {};
+    for(const r of mesRows) porFecha[r.fecha] = r;
+    const fechas = [];
+    {
+      const d0 = new Date(mesRows[0].fecha+"T12:00:00");
+      const d1 = new Date(mesRows[mesRows.length-1].fecha+"T12:00:00");
+      for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1))
+        fechas.push(d.toISOString().slice(0,10));
+    }
+
+    for(const fecha of fechas){
+      const r = porFecha[fecha];
+      if(!r){
+        const d = new Date(fecha+"T12:00:00");
+        const esFinde = d.getDay()===0||d.getDay()===6;
+        const sv = esFinde ? ST.vacioFin : ST.vacio;
+        const svIzq = esFinde ? {...ST.vacioFin,alignment:{horizontal:"left"}} : ST.vacioIzq;
+        fila([
+          txt(DIAS_SEMANA[d.getDay()], svIzq),
+          {v:d, t:"d", z:"dd/mm/yyyy", s:sv},
+          txt("", sv), txt("", sv), txt("", sv), txt("", sv), txt("", sv), txt("", sv), txt("", sv),
+          txt(esFinde ? "" : "Sin registro", sv),
+          txt("", sv),
+        ]);
+        continue;
+      }
+      const entrada = r.manual ? r.entrada : (manualSalidas[r.id+"_ent"] || r.entrada);
+      const salida  = r.manual ? r.salida  : (manualSalidas[r.id]        || r.salida);
+      const c = calcRecord({...r, entrada, salida}, emp, specialDays);
+      const d = new Date(r.fecha+"T12:00:00");
+      const esFinde = d.getDay()===0||d.getDay()===6;
+      const base = esFinde ? ST.finde : ST.celda;
+      const baseIzq = esFinde ? {...ST.finde,alignment:{horizontal:"left"}} : ST.celdaIzq;
+
+      if(c.trabajado!=null){ sub.dias++; sub.jornada+=c.trabajado; }
+      if(c.extra)        sub.extra   += c.extra;
+      if(c.demora)       sub.demora  += c.demora;
+      if(c.salTemprana)  sub.salTemp += c.salTemprana;
+
+      fila([
+        txt(DIAS_SEMANA[d.getDay()], baseIzq),
+        {v:d, t:"d", z:"dd/mm/yyyy", s:base},
+        parseTimeVal(entrada)!=null ? {...hora(parseTimeVal(entrada)), s:base} : txt("", base),
+        parseTimeVal(salida) !=null ? {...hora(parseTimeVal(salida)),  s:base} : txt("", base),
+        c.trabajado!=null ? {...dur(c.trabajado), s:base} : txt("", base),
+        c.extra           ? {...dur(c.extra),     s:esFinde?ST.finde:ST.extra} : txt("", base),
+        c.demora          ? {...dur(c.demora),    s:ST.negat} : txt("", base),
+        c.salTemprana     ? {...dur(c.salTemprana),s:ST.negat} : txt("", base),
+        r.recuperar&&r.recuperarMin>0 ? {...dur(r.recuperarMin), s:base} : txt("", base),
+        txt(AUSENCIA_LABEL[r.ausencia] || (r.manual&&!r.ausencia?"Registro manual":""), base),
+        txt(r.observacion||"", baseIzq),
+      ]);
+    }
+
+    gran.dias+=sub.dias; gran.jornada+=sub.jornada; gran.extra+=sub.extra;
+    gran.demora+=sub.demora; gran.salTemp+=sub.salTemp;
+
+    fila([
+      txt(`Total ${MESES_LARGO[+m-1].toLowerCase()}`, ST.totalIzq),
+      txt(`${sub.dias} días`, ST.total),
+      txt("", ST.total), txt("", ST.total),
+      {...dur(sub.jornada), s:ST.total},
+      sub.extra   ? {...dur(sub.extra),   s:ST.total} : txt("", ST.total),
+      sub.demora  ? {...dur(sub.demora),  s:ST.total} : txt("", ST.total),
+      sub.salTemp ? {...dur(sub.salTemp), s:ST.total} : txt("", ST.total),
+      txt("", ST.total), txt("", ST.total), txt("", ST.total),
+    ]);
+    R++; // fila en blanco entre meses
+  }
+
+  /* ── Total general ── */
+  fila([
+    txt("TOTAL GENERAL", ST.gtotalIzq),
+    txt(`${gran.dias} días`, ST.gtotal),
+    txt("", ST.gtotal), txt("", ST.gtotal),
+    {...dur(gran.jornada), s:ST.gtotal},
+    gran.extra   ? {...dur(gran.extra),   s:ST.gtotal} : txt("", ST.gtotal),
+    gran.demora  ? {...dur(gran.demora),  s:ST.gtotal} : txt("", ST.gtotal),
+    gran.salTemp ? {...dur(gran.salTemp), s:ST.gtotal} : txt("", ST.gtotal),
+    txt("", ST.gtotal), txt("", ST.gtotal), txt("", ST.gtotal),
+  ]);
+
+  ws["!ref"]    = XLSXS.utils.encode_range({s:{r:0,c:0},e:{r:R-1,c:NCOLS-1}});
+  ws["!merges"] = merges;
+  ws["!cols"]   = [{wch:11},{wch:11},{wch:9},{wch:9},{wch:11},{wch:10},{wch:9},{wch:13},{wch:12},{wch:20},{wch:28}];
+  ws["!rows"]   = [{hpt:24},{hpt:18},{hpt:14}];
+  return ws;
+}
+
+function exportRegistrosPorEmpleado(recs, employees, manualSalidas, specialDays){
+  if(!recs.length){ alert("No hay registros para exportar con los filtros actuales."); return; }
+
   const porEmp = {};
   for(const r of recs)(porEmp[r.empNo] ||= []).push(r);
 
@@ -715,126 +846,8 @@ function exportRegistrosPorEmpleado(recs, employees, manualSalidas, specialDays)
   const empNos = Object.keys(porEmp).map(Number).sort((a,b)=>a-b);
 
   for(const empNo of empNos){
-    const emp  = employees[empNo];
-    const rows = porEmp[empNo].sort((a,b)=>a.fecha.localeCompare(b.fecha));
-
-    const ws = {};
-    const merges = [];
-    let R = 0;
-    const put = (r,c,cell)=>{ ws[XLSXS.utils.encode_cell({r,c})] = cell; };
-    const fila = (cells)=>{ cells.forEach((cell,c)=>put(R,c,cell)); R++; };
-    const filaMerge = (cell,alto)=>{ merges.push({s:{r:R,c:0},e:{r:R,c:NCOLS-1}});
-      put(R,0,cell); for(let c=1;c<NCOLS;c++) put(R,c,{v:"",t:"s",s:cell.s}); R++; };
-
-    /* ── Encabezado de la hoja ── */
-    filaMerge({v:"PYG S.R.L. — REGISTRO DE ASISTENCIA", t:"s", s:ST.titulo});
-    filaMerge({v:`N° ${empNo} · ${cap(rows[0].nombre)} — ${cap(emp?.tipo||"operario")} · Horario ref. ${emp?.entrada||"06:00"} a ${emp?.salida||"16:30"}`, t:"s", s:ST.subtit});
-    filaMerge({v:`Período: ${rows[0].fecha} a ${rows[rows.length-1].fecha} · Generado el ${new Date().toLocaleDateString("es-AR")}`, t:"s", s:ST.meta});
-    R++; // fila en blanco
-
-    /* ── Agrupar por mes ── */
-    const porMes = {};
-    for(const r of rows)(porMes[r.fecha.slice(0,7)] ||= []).push(r);
-
-    const gran = {dias:0, jornada:0, extra:0, demora:0, salTemp:0};
-
-    for(const mesKey of Object.keys(porMes).sort()){
-      const mesRows = porMes[mesKey];
-      const [y,m] = mesKey.split("-");
-      filaMerge({v:`${MESES_LARGO[+m-1]} ${y}`, t:"s", s:ST.mes});
-      fila(HEADERS.map(h=>({v:h,t:"s",s:ST.head})));
-
-      const sub = {dias:0, jornada:0, extra:0, demora:0, salTemp:0};
-
-      // Completar días sin registro entre el primero y el último del mes
-      const porFecha = {};
-      for(const r of mesRows) porFecha[r.fecha] = r;
-      const fechas = [];
-      {
-        const d0 = new Date(mesRows[0].fecha+"T12:00:00");
-        const d1 = new Date(mesRows[mesRows.length-1].fecha+"T12:00:00");
-        for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1))
-          fechas.push(d.toISOString().slice(0,10));
-      }
-
-      for(const fecha of fechas){
-        const r = porFecha[fecha];
-        if(!r){
-          const d = new Date(fecha+"T12:00:00");
-          const esFinde = d.getDay()===0||d.getDay()===6;
-          const sv = esFinde ? ST.vacioFin : ST.vacio;
-          const svIzq = esFinde ? {...ST.vacioFin,alignment:{horizontal:"left"}} : ST.vacioIzq;
-          fila([
-            txt(DIAS_SEMANA[d.getDay()], svIzq),
-            {v:d, t:"d", z:"dd/mm/yyyy", s:sv},
-            txt("", sv), txt("", sv), txt("", sv), txt("", sv), txt("", sv), txt("", sv), txt("", sv),
-            txt(esFinde ? "" : "Sin registro", sv),
-            txt("", sv),
-          ]);
-          continue;
-        }
-        const entrada = r.manual ? r.entrada : (manualSalidas[r.id+"_ent"] || r.entrada);
-        const salida  = r.manual ? r.salida  : (manualSalidas[r.id]        || r.salida);
-        const c = calcRecord({...r, entrada, salida}, emp, specialDays);
-        const d = new Date(r.fecha+"T12:00:00");
-        const esFinde = d.getDay()===0||d.getDay()===6;
-        const base = esFinde ? ST.finde : ST.celda;
-        const baseIzq = esFinde ? {...ST.finde,alignment:{horizontal:"left"}} : ST.celdaIzq;
-
-        if(c.trabajado!=null){ sub.dias++; sub.jornada+=c.trabajado; }
-        if(c.extra)        sub.extra   += c.extra;
-        if(c.demora)       sub.demora  += c.demora;
-        if(c.salTemprana)  sub.salTemp += c.salTemprana;
-
-        fila([
-          txt(DIAS_SEMANA[d.getDay()], baseIzq),
-          {v:d, t:"d", z:"dd/mm/yyyy", s:base},
-          parseTimeVal(entrada)!=null ? {...hora(parseTimeVal(entrada)), s:base} : txt("", base),
-          parseTimeVal(salida) !=null ? {...hora(parseTimeVal(salida)),  s:base} : txt("", base),
-          c.trabajado!=null ? {...dur(c.trabajado), s:base} : txt("", base),
-          c.extra           ? {...dur(c.extra),     s:esFinde?ST.finde:ST.extra} : txt("", base),
-          c.demora          ? {...dur(c.demora),    s:ST.negat} : txt("", base),
-          c.salTemprana     ? {...dur(c.salTemprana),s:ST.negat} : txt("", base),
-          r.recuperar&&r.recuperarMin>0 ? {...dur(r.recuperarMin), s:base} : txt("", base),
-          txt(AUSENCIA_LABEL[r.ausencia] || (r.manual&&!r.ausencia?"Registro manual":""), base),
-          txt(r.observacion||"", baseIzq),
-        ]);
-      }
-
-      gran.dias+=sub.dias; gran.jornada+=sub.jornada; gran.extra+=sub.extra;
-      gran.demora+=sub.demora; gran.salTemp+=sub.salTemp;
-
-      fila([
-        txt(`Total ${MESES_LARGO[+m-1].toLowerCase()}`, ST.totalIzq),
-        txt(`${sub.dias} días`, ST.total),
-        txt("", ST.total), txt("", ST.total),
-        {...dur(sub.jornada), s:ST.total},
-        sub.extra   ? {...dur(sub.extra),   s:ST.total} : txt("", ST.total),
-        sub.demora  ? {...dur(sub.demora),  s:ST.total} : txt("", ST.total),
-        sub.salTemp ? {...dur(sub.salTemp), s:ST.total} : txt("", ST.total),
-        txt("", ST.total), txt("", ST.total), txt("", ST.total),
-      ]);
-      R++; // fila en blanco entre meses
-    }
-
-    /* ── Total general ── */
-    fila([
-      txt("TOTAL GENERAL", ST.gtotalIzq),
-      txt(`${gran.dias} días`, ST.gtotal),
-      txt("", ST.gtotal), txt("", ST.gtotal),
-      {...dur(gran.jornada), s:ST.gtotal},
-      gran.extra   ? {...dur(gran.extra),   s:ST.gtotal} : txt("", ST.gtotal),
-      gran.demora  ? {...dur(gran.demora),  s:ST.gtotal} : txt("", ST.gtotal),
-      gran.salTemp ? {...dur(gran.salTemp), s:ST.gtotal} : txt("", ST.gtotal),
-      txt("", ST.gtotal), txt("", ST.gtotal), txt("", ST.gtotal),
-    ]);
-
-    ws["!ref"]    = XLSXS.utils.encode_range({s:{r:0,c:0},e:{r:R-1,c:NCOLS-1}});
-    ws["!merges"] = merges;
-    ws["!cols"]   = [{wch:11},{wch:11},{wch:9},{wch:9},{wch:11},{wch:10},{wch:9},{wch:13},{wch:12},{wch:20},{wch:28}];
-    ws["!rows"]   = [{hpt:24},{hpt:18},{hpt:14}];
-
-    let name = sheetNameSafe(`${empNo} ${cap(rows[0].nombre)}`);
+    const ws = buildHorarioSheet(empNo, porEmp[empNo], employees[empNo], manualSalidas, specialDays);
+    let name = sheetNameSafe(`${empNo} ${cap(porEmp[empNo][0].nombre)}`);
     let base = name, n = 2;
     while(usados.has(name)) name = sheetNameSafe(`${base.slice(0,28)}_${n++}`);
     usados.add(name);
@@ -844,6 +857,122 @@ function exportRegistrosPorEmpleado(recs, employees, manualSalidas, specialDays)
   const hoy = new Date().toISOString().slice(0,10);
   XLSXS.writeFile(wb, `registros_asistencia_${hoy}.xlsx`);
 }
+/* ─── Hoja "Resumen" con formato — la misma tabla de la pestaña Resumen ───── */
+// filas: las mismas filas que se ven en pantalla (una por empleado con circular)
+function buildResumenSheet(filas, periodoLabel, today) {
+  const r2 = n => Math.round((+n || 0) * 100) / 100;
+  const B  = { style:"thin", color:{rgb:"E8ECF1"} };
+  const border = { top:B, bottom:B, left:B, right:B };
+  const txt = (color, bold, fill) => ({ font:{sz:10,bold:!!bold,color:{rgb:color}}, alignment:{horizontal:"left"}, border,
+    ...(fill ? {fill:{fgColor:{rgb:fill}}} : {}) });
+  const num = (color, bold, fill) => ({ font:{sz:10,bold:!!bold,color:{rgb:color}}, numFmt:$FMT2, alignment:{horizontal:"right"}, border,
+    ...(fill ? {fill:{fgColor:{rgb:fill}}} : {}) });
+  const head = (color, right) => ({ font:{bold:true,sz:10,color:{rgb:color}}, fill:{fgColor:{rgb:"1A1A1A"}},
+    alignment:{horizontal:right?"right":"left",vertical:"center"}, border });
+
+  // [clave, título, color, ancho, siempre número (no se reemplaza el 0 por "—")]
+  const MONEY = [
+    ["sueldoBasico",     "Sueldo básico", "475467", 16, true ],
+    ["totalAdicionales", "Adicionales",   "276749", 16, false],
+    ["sac",              "SAC",           "475467", 14, false],
+    ["totalDesc",        "Desc. hs/días", "C53030", 15, false],
+    ["adelanto",         "Adelantos",     "B45309", 15, false],
+    ["subtotal",         "Subtotal",      "276749", 17, true ],
+    ["reciboA",          "Transferencia", "1D4ED8", 17, false],
+    ["enMano",           "Efectivo",      "0F766E", 17, true ],
+  ];
+  const NCOLS = 4 + MONEY.length;
+  const celdaMoney = (v, color, bold, fill, siempre) => {
+    const n = r2(v);
+    if (!siempre && n === 0) return ["—", num(color, bold, fill)];
+    return [n, num(n < 0 ? "C53030" : color, bold, fill)];
+  };
+
+  const rows = [
+    [[`RESUMEN DE LIQUIDACIONES${periodoLabel ? ` — ${periodoLabel.toUpperCase()}` : ""}`, XST.title]],
+    [[`PYG S.R.L.   ·   ${filas.length} empleados   ·   Emitido: ${today}`, XST.meta]],
+    [],
+    [
+      ["N°", head("FFFFFF")], ["Empleado", head("FFFFFF")], ["Área", head("FFFFFF")], ["Ingreso", head("FFFFFF")],
+      ...MONEY.map(([, label]) => [label, head("FFFFFF", true)]),
+    ],
+  ];
+  const HEADER_ROW = rows.length - 1;
+
+  filas.forEach((f, i) => {
+    const fill = i % 2 ? "FAFBFC" : null;
+    rows.push([
+      [f.emp.empNo, { ...txt("96A3B0", false, fill), alignment:{horizontal:"center"} }],
+      [f.nombre, txt("1E2A38", true, fill)],
+      [f.area === "—" ? "" : (f.area || ""), txt("5A6A7A", false, fill)],
+      [f.ingreso ? new Date(f.ingreso + "T12:00:00").toLocaleDateString("es-AR") : "", txt("5A6A7A", false, fill)],
+      ...MONEY.map(([key, , color, , siempre]) =>
+        celdaMoney(f[key], color, key === "subtotal" || key === "enMano", fill, siempre)),
+    ]);
+  });
+  const LAST_DATA_ROW = rows.length - 1;
+
+  const TOT = "EDF2F9";
+  rows.push([
+    ["", txt("1A3A6B", true, TOT)],
+    [`TOTAL — ${filas.length} empleados${periodoLabel ? ` · ${periodoLabel}` : ""}`, txt("1A3A6B", true, TOT)],
+    ["", txt("1A3A6B", true, TOT)],
+    ["", txt("1A3A6B", true, TOT)],
+    ...MONEY.map(([key, , color, , siempre]) =>
+      celdaMoney(filas.reduce((s, f) => s + (+f[key] || 0), 0), color, true, TOT, siempre)),
+  ]);
+
+  const ws = buildStyledSheet(rows, [7, 30, 26, 12, ...MONEY.map(m => m[3])]);
+  ws["!rows"] = [{ hpt:22 }, { hpt:14 }, { hpt:8 }, { hpt:20 }];
+  if (filas.length) {
+    ws["!autofilter"] = { ref: XLSXS.utils.encode_range({ s:{r:HEADER_ROW,c:0}, e:{r:LAST_DATA_ROW,c:NCOLS-1} }) };
+  }
+  return ws;
+}
+
+/* ─── Excel unificado: Circular + Liquidación + Horarios por empleado, y la
+       hoja "Resumen" al final ──────────────────────────────────────────────── */
+// items: [{ emp, nombre, p, d, recs }] ya ordenados.
+//   p/d = null  → el empleado no tiene circular (hojas "Sin circular / Sin liquidación")
+//   recs = []   → no fichó en el período (hoja "Sin registro de asistencia")
+function exportUnificadoXLSX({ items, filas, periodoLabel, manualSalidas, specialDays }) {
+  if (!items.length) { alert("No hay empleados con datos para exportar en el período."); return; }
+
+  const today = new Date().toLocaleDateString("es-AR");
+  const wb = XLSXS.utils.book_new();
+  const aviso = t => buildStyledSheet([[[t, XST.note]]], [70]);
+
+  // Nombre base ≤ 26 caracteres para que entre el sufijo " Circ" (límite de Excel: 31).
+  // Excel no distingue mayúsculas en los nombres de hoja, por eso se compara en minúscula.
+  const usados = new Set();
+  const baseDe = (emp, nombre) => {
+    let base = sheetNameSafe(`${emp.empNo} ${nombre}`).slice(0, 26).trim(), n = 2;
+    const orig = base;
+    while (usados.has(base.toLowerCase())) base = `${orig.slice(0, 23).trim()}_${n++}`;
+    usados.add(base.toLowerCase());
+    return base;
+  };
+
+  for (const { emp, nombre, p, d, recs } of items) {
+    const base = baseDe(emp, nombre);
+    XLSXS.utils.book_append_sheet(wb,
+      p ? buildCircularSheet(emp, p, today) : aviso(`Sin circular para ${nombre} (N°${emp.empNo})`),
+      `${base} Circ`);
+    XLSXS.utils.book_append_sheet(wb,
+      p && d ? buildLiqSheet(emp, p, d, today) : aviso(`Sin liquidación para ${nombre} (N°${emp.empNo})`),
+      `${base} Liq`);
+    XLSXS.utils.book_append_sheet(wb,
+      recs.length ? buildHorarioSheet(emp.empNo, recs, emp, manualSalidas, specialDays)
+                  : aviso(`Sin registro de asistencia para ${nombre} (N°${emp.empNo})`),
+      `${base} Hor`);
+  }
+
+  XLSXS.utils.book_append_sheet(wb, buildResumenSheet(filas, periodoLabel, today), "Resumen");
+
+  const hoy = new Date().toISOString().slice(0, 10);
+  XLSXS.writeFile(wb, `operarios_unificado_${hoy}.xlsx`);
+}
+
 
 /* ─── Supabase ───────────────────────────────────────────────────────────── */
 const SB_URL  = import.meta.env.VITE_SUPABASE_URL;
@@ -3326,6 +3455,7 @@ function AppMain({ session }) {
                   <p style={S.body}>Resumen calculado a partir de los datos de Circular y la asistencia del período seleccionado.</p>
                 </div>
                 {filas.length>0&&(
+                  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                   <button onClick={()=>{
                     const headers = [
                       ["empNo","N°"],["nombre","Empleado"],["area","Área"],["ingreso","Ingreso"],
@@ -3354,8 +3484,6 @@ function AppMain({ session }) {
                   }} style={{...S.btnS,display:"flex",alignItems:"center",gap:6}}>
                     <span style={{fontSize:14,lineHeight:1}}>↓</span> Exportar Excel
                   </button>
-                )}
-                {filas.length>0&&(
                   <button onClick={()=>{
                     // Detalle completo, una hoja por empleado (misma lógica que el PDF de Liquidación)
                     const datos = activeEmps.map(emp=>{
@@ -3378,6 +3506,48 @@ function AppMain({ session }) {
                   }} style={{...S.btnS,display:"flex",alignItems:"center",gap:6}}>
                     <span style={{fontSize:14,lineHeight:1}}>↓</span> Excel por empleado
                   </button>
+                  <button title="Un solo archivo: Circular + Liquidación + Horarios de cada empleado y la hoja Resumen al final"
+                    onClick={()=>{
+                    // Excel unificado. Período de referencia: el mes filtrado acá o, si no
+                    // hay filtro, el rango de cada liquidación (para quien no tiene
+                    // circular se usa el mes del período vigente).
+                    const perRef   = resumenMes || liqPeriodoSel || "";
+                    const refDesde = perRef ? `${perRef}-01` : "";
+                    const refHasta = perRef
+                      ? `${perRef}-${String(new Date(+perRef.slice(0,4), +perRef.slice(5,7), 0).getDate()).padStart(2,"0")}`
+                      : "";
+                    const stMes   = perRef ? liqStoreRef.current[perRef] : null;
+                    const estsMes = stMes ? Object.values(stMes.estados) : [];
+                    const mesCerrado = estsMes.length > 0 && estsMes.every(e => e === "cerrada");
+                    const todos = [...records, ...manualRecords];
+
+                    const items = empList.map(emp=>{
+                      const p = getP(emp.empNo);
+                      const conCirc = emp.activo!==false && !!p.sueldoBasico; // mismo criterio que la tabla
+                      let d = null;
+                      if (conCirc) {
+                        const empCalcs = empSummary.find(s=>s.emp.empNo===emp.empNo)?.calcs || [];
+                        const snap  = mesCerrado ? (stMes.snapshots?.[String(emp.empNo)] || null) : null;
+                        const dCalc = calcularLiquidacion(p, empCalcs, { desde: mesDesde, hasta: mesHasta });
+                        d = snap ? { ...dCalc, ...snap } : dCalc;
+                      }
+                      const desde = d ? d.desde : refDesde;
+                      const hasta = d ? d.hasta : refHasta;
+                      const recs = todos.filter(r=>r.empNo===emp.empNo && r.fecha
+                        && (!desde||r.fecha>=desde) && (!hasta||r.fecha<=hasta));
+                      if (!conCirc && !recs.length) return null; // ni circular ni marcas: no va
+                      return { emp, p: conCirc ? p : null, d, recs,
+                        nombre: conCirc ? (p.nombreDisplay || cap(emp.nombre)) : cap(emp.nombre) };
+                    }).filter(Boolean)
+                      .sort((a,b)=>(a.nombre||"").localeCompare(b.nombre||"","es",{sensitivity:"base"}));
+
+                    const periodoLabel = mesLabel
+                      || (liqPeriodoSel ? `${MESES[+liqPeriodoSel.slice(5,7)-1]} ${liqPeriodoSel.slice(0,4)}` : "");
+                    exportUnificadoXLSX({ items, filas, periodoLabel, manualSalidas, specialDays });
+                  }} style={{...S.btnS,background:"#276749",display:"flex",alignItems:"center",gap:6}}>
+                    <span style={{fontSize:14,lineHeight:1}}>↓</span> Excel unificado
+                  </button>
+                  </div>
                 )}
               </div>
 
