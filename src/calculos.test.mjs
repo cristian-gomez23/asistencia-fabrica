@@ -205,6 +205,20 @@ test("calcularLiquidacion: overrides manuales mandan", () => {
   assert.equal(d.impExtrasReloj, 99999);
 });
 
+test("calcularLiquidacion: fines de semana — días manuales × adicional finde", () => {
+  const P = { ...P_BASE, valorDiaFinde:"62061.23" };
+  const calcs = [{ id:"s", fecha:"2026-07-11", trabajado:420, extra:0, demora:0, salTemprana:0 }]; // sábado
+  const dReloj = calcularLiquidacion(P, calcs);
+  assert.equal(dReloj.diasFinde, 1);                    // vacío = días del reloj
+  assert.equal(dReloj.diasFindeManual, null);
+  const dMan = calcularLiquidacion({ ...P, diasFindeManual:"3" }, calcs);
+  assert.equal(dMan.diasFinde, 3);
+  assert.equal(dMan.diasFindeReloj, 1);
+  assert.equal(dMan.importeFinde, 3 * 62061.23);
+  assert.equal(dMan.totalACobrar, 1000000 + 3 * 62061.23);
+  assert.equal(calcularLiquidacion({ ...P, diasFindeManual:"0" }, calcs).importeFinde, 0);
+});
+
 test("calcularLiquidacion: adelantos en lista y compat con p.adelanto viejo", () => {
   const dLista = calcularLiquidacion({ ...P_BASE, adelantos:[{desc:"a",monto:"100000"},{desc:"b",monto:"50000"}] }, []);
   assert.equal(dLista.adelanto, 150000);

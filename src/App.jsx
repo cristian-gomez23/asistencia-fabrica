@@ -102,7 +102,7 @@ function NuevoPeriodoForm({ MESES, defMonth, empCount, onCancel, onConfirm }) {
       <div style={{fontSize:12,color:"#a16207",marginBottom:16,lineHeight:1.6}}>
         Se aplicará <strong>{nombrePeriodo}</strong> ({desde} → {hasta}) a los {empCount} empleados con datos.
         Se <strong>conservan</strong> los adelantos y los datos de la circular (sueldo, valores). Se <strong>resetean</strong> las
-        llegadas tarde y retiros editados a mano, las horas extra manuales, SAC, vacaciones y feriados del mes anterior.
+        llegadas tarde y retiros editados a mano, las horas extra manuales, SAC, vacaciones, feriados y fines de semana del mes anterior.
       </div>
       <div style={{display:"flex",gap:14,alignItems:"flex-end",flexWrap:"wrap"}}>
         <div>
@@ -238,7 +238,7 @@ function exportLiqPDF(d) {
           ${row("ADICIONALES","","","","section")}
           ${(impExtrasReloj??valorHoraExt*horasExtra)>0 ?row("Horas extra (reloj)",horasExtraDisplay,fmt(valorHoraExt),fmt(impExtrasReloj??valorHoraExt*horasExtra),"detail","",true):""}
           ${importeExtraManual>0?row("Horas extra (manual)",horasExtraManualDisplay,fmt(valorHoraExt),fmt(importeExtraManual),"detail","",true):""}
-          ${importeFinde>0 ?row("Días finde/especiales",diasFinde||"—",fmt(valorDiaFinde),fmt(importeFinde),"detail","",true):""}
+          ${importeFinde>0 ?row("Fines de semana",diasFinde||"—",fmt(valorDiaFinde),fmt(importeFinde),"detail","",true):""}
           ${importeFeriados>0 ?row("Feriados",feriados||"—",fmt(valorDia),fmt(importeFeriados),"detail","",true):row("Feriados","—",fmt(valorDia),"—","muted","",true)}
           ${row("SAC","—","—",sac>0?fmt(sac):"—",sac>0?"detail":"muted","",true)}
           ${premioIndividual>0?row("Premio individual","—","—",fmt(premioIndividual),"detail","",true):""}
@@ -627,7 +627,7 @@ function buildLiqSheet(emp, p, d, today) {
   };
   det("Horas extra (reloj)",  d.horasExtraDisplay,       d.valorHoraExt, d.impExtrasReloj ?? d.valorHoraExt*d.horasExtra);
   det("Horas extra (manual)", d.horasExtraManualDisplay, d.valorHoraExt, d.importeExtraManual);
-  det("Días finde/especiales",d.diasFinde,               d.valorDiaFinde,d.importeFinde);
+  det("Fines de semana",      d.diasFinde,               d.valorDiaFinde,d.importeFinde);
   det("Feriados",             d.feriados,                d.valorDia,     d.importeFeriados);
   det("SAC",                  null,                      0,              d.sac);
   det("Premio individual",    null, 0, d.premioIndividual);
@@ -1732,6 +1732,7 @@ function AppMain({ session }) {
       "monotributo",                               // adicional en mano del mes
       "ausencias",                                 // días de falta descontados
       "findeSel",                                  // selección de findes
+      "diasFindeManual",                           // fines de semana cargados a mano
     ];
     // El período nuevo se CREA copiando la circular del período visible.
     // El período anterior queda intacto en el store y en Supabase.
@@ -3681,7 +3682,7 @@ function AppMain({ session }) {
           const d = snapCerrado ? { ...dCalc, ...snapCerrado } : dCalc;
           const {
             desde, hasta, diasTrabajados, totalDemoraMin, totalSalTempMin, totalExtraMin,
-            totalExtraNetoMin, allFindeInRange, diasFinde, fraccionesDemora, fraccionesSalTemp,
+            totalExtraNetoMin, allFindeInRange, diasFinde, diasFindeManual, fraccionesDemora, fraccionesSalTemp,
             horasSalTemp, hsRelojOverride, extraMinFinal, horasExtraRelojDisplay, horasExtra, horasExtraDisplay,
             sueldoBasico, valorDia, valorHora, valorHoraExt, valorDiaFinde,
             adelantos, adelanto, feriados, sac, vacaciones, periodo, ingreso,
@@ -3860,6 +3861,26 @@ function AppMain({ session }) {
                       <FieldInput label="Monotributo"              value={p.monotributo||""} onChange={v=>setP("monotributo",v)} note="importe directo (en mano)" />
                       <FieldInput label="Vacaciones (días)"        value={p.vacaciones||""} onChange={v=>setP("vacaciones",v)} prefix="" note="× valor día" />
                       <FieldInput label="Feriados (días)"          value={p.feriados||""}   onChange={v=>setP("feriados",v)}   prefix="" note="× valor día" />
+                      {/* Fines de semana: cantidad de días × adicional día finde/especial */}
+                      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
+                        <label style={{fontSize:12,color:COL.textSub,minWidth:200,flexShrink:0}}>Fines de semana (días)</label>
+                        <div style={{display:"flex",alignItems:"center",gap:4}}>
+                          <input
+                            type="number" min="0" step="any" inputMode="decimal"
+                            value={p.diasFindeManual !== undefined ? p.diasFindeManual : ""}
+                            onChange={e=>setP("diasFindeManual", e.target.value)}
+                            placeholder={String(findeSel.size)}
+                            style={{...INPUT_STYLE,width:140,padding:"6px 10px",fontFamily:MONO,fontSize:13,
+                              borderColor: diasFindeManual!=null?"#f59e0b":COL.border2}}
+                          />
+                          {diasFindeManual!=null&&<button onClick={()=>setP("diasFindeManual","")}
+                            title="Volver a los días del reloj"
+                            style={{fontSize:10,color:COL.textFaint,background:"none",border:"none",cursor:"pointer"}}>↺</button>}
+                        </div>
+                        <span style={{fontSize:11,color:COL.textFaint}}>
+                          × adicional finde{importeFinde>0?<> = <b style={{fontFamily:MONO,color:"#276749"}}>${Math.round(importeFinde).toLocaleString("es-AR")}</b></>:""}
+                        </span>
+                      </div>
 
                       {/* Adelantos — líneas de detalle */}
                       <div style={{marginTop:14,paddingTop:14,borderTop:`1px solid ${COL.border}`}}>
@@ -4044,7 +4065,7 @@ function AppMain({ session }) {
                         </div>
                         {[
                           {label:"Horas extra (reloj)",   field:"impExtrasManual",     calc:impExtrasCalc},
-                          {label:"Días finde/especiales", field:"impFindeManual",      calc:impFindeCalc},
+                          {label:"Fines de semana",       field:"impFindeManual",      calc:impFindeCalc},
                           {label:"Feriados",              field:"impFeriadosManual",   calc:impFeriadosCalc},
                           {label:"Vacaciones",            field:"impVacacionesManual", calc:impVacacionesCalc},
                         ].map(({label,field,calc})=>{
@@ -4174,8 +4195,9 @@ function AppMain({ session }) {
                           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
                             <span style={{fontSize:12,color:COL.textSub,fontWeight:500}}>
                               Días finde/especiales
-                              <span style={{marginLeft:8,fontFamily:MONO,color:COL.accent,fontWeight:700}}>{diasFinde}</span>
+                              <span style={{marginLeft:8,fontFamily:MONO,color:COL.accent,fontWeight:700}}>{findeSel.size}</span>
                               <span style={{color:COL.textFaint}}> seleccionados</span>
+                              {diasFindeManual!=null&&<span style={{marginLeft:8,fontSize:11,color:"#b45309"}}>· se liquidan {diasFinde} (cargado a mano)</span>}
                             </span>
                             <div style={{display:"flex",gap:6}}>
                               <button onClick={()=>setP("findeSel",[...allFindeInRange])}
@@ -4275,7 +4297,7 @@ function AppMain({ session }) {
                           <LiqRow label={`Horas extra (reloj)${impExtrasManual!==null?" ✎":""}${recu.recuperado>0?" — netas":""}`} indent cantidad={horasExtraDisplay} valor={impExtrasManual!==null?"—":fmt(valorHoraExt)} importe={impExtrasReloj?fmt(impExtrasReloj):"—"} />
                           {recu.recuperado>0&&<LiqRow label="Hs. recuperadas (no se pagan)" indent cantidad={`−${minsToDisplay(recu.recuperado)}`} valor="—" importe="—" />}
                           {importeExtraManual>0&&<LiqRow label="Horas extra (manual)" indent cantidad={horasExtraManualDisplay} valor={fmt(valorHoraExt)} importe={fmt(importeExtraManual)} />}
-                          <LiqRow label={`Días finde/especiales${impFindeManual!==null?" ✎":""}`} indent cantidad={diasFinde||"—"} valor={impFindeManual!==null?"—":(diasFinde?fmt(valorDiaFinde):"—")} importe={importeFinde?fmt(importeFinde):"—"} />
+                          <LiqRow label={`Fines de semana${impFindeManual!==null?" ✎":""}`} indent cantidad={diasFinde||"—"} valor={impFindeManual!==null?"—":(diasFinde?fmt(valorDiaFinde):"—")} importe={importeFinde?fmt(importeFinde):"—"} />
                           <LiqRow label={`Feriados${impFeriadosManual!==null?" ✎":""}`}          indent cantidad={feriados||"—"}  valor={impFeriadosManual!==null?"—":fmt(valorDia)}     importe={importeFeriados?fmt(importeFeriados):"—"} />
                           <LiqRow label="SAC"               indent cantidad=""              valor=""                  importe={sac?fmt(sac):"—"} />
                           <LiqRow label="Premio individual"  indent cantidad="" valor="" importe={premioIndividual?fmt(premioIndividual):"—"} />

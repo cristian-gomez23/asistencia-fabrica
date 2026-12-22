@@ -238,7 +238,12 @@ export function calcularLiquidacion(p, calcs, opts = {}) {
   })();
   // Which ones RRHH checked (stored per employee in liqParams)
   const findeSelSet = new Set(p.findeSel || allFindeInRange); // default: all pre-selected
-  const diasFinde = findeSelSet.size;
+  const diasFindeReloj = findeSelSet.size;
+  // Fines de semana cargados a mano (cantidad de días). Si RRHH cargó un
+  // valor, ESE manda; vacío = se usan los días tildados del reloj.
+  const diasFindeManual = p.diasFindeManual !== undefined && p.diasFindeManual !== ""
+    ? (parseFloat(p.diasFindeManual) || 0) : null;
+  const diasFinde = diasFindeManual !== null ? diasFindeManual : diasFindeReloj;
 
   // Fracciones de demora con tolerancia POR DÍA
   const fraccionesDemora = fraccionesDemoraCalc(rangeCalcs);
@@ -334,7 +339,7 @@ export function calcularLiquidacion(p, calcs, opts = {}) {
     desde, hasta, rangeCalcs,
     diasTrabajados, totalDemoraMin, totalSalTempMin, totalExtraMin, totalExtraNetoMin,
     recu: { deudaTotal: recu0.deudaTotal, recuperado: recu0.recuperado, pendiente: recu0.pendiente, saldados: [...recu0.saldados] },
-    allFindeInRange, findeSel: [...findeSelSet], diasFinde,
+    allFindeInRange, findeSel: [...findeSelSet], diasFinde, diasFindeReloj, diasFindeManual,
     fraccionesDemora, fraccionesSalTemp, horasSalTemp,
     hsRelojOverride, extraMinFinal, horasExtraRelojDisplay, horasExtra, horasExtraDisplay,
     sueldoBasico, valorDia, valorHora, valorHoraExt, valorDiaFinde,
