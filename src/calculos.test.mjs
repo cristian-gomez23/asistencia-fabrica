@@ -132,6 +132,33 @@ test("calcRecord: extraCorr manual pisa el cálculo", () => {
   assert.equal(c.extra, 30);
 });
 
+/* ── Regla especial: horas extra fuera de horario (N° 36, 54 y 114) ── */
+
+const IVANNA = { empNo:36, entrada:"08:00", salida:"16:30", tipo:"administrativo" };
+
+test("calcRecord: regla especial — 08:00–16:30 marcando 07:00–17:30 = 2 h", () => {
+  const c = calcRecord({ fecha:"2026-07-06", entrada:"07:00", salida:"17:30" }, IVANNA, {});
+  assert.equal(c.extra, 120);          // 07:00–08:00 + 16:30–17:30
+  assert.equal(c.trabajado, 510);
+  assert.equal(c.demora, 0);
+  assert.equal(c.salTemprana, 0);
+});
+
+test("calcRecord: regla especial — vale igual si la ficha es operario, y para 54 y 114", () => {
+  for (const empNo of [36, 54, 114]) {
+    const c = calcRecord({ fecha:"2026-07-06", entrada:"07:00", salida:"17:30" },
+      { ...IVANNA, empNo, tipo:"operario" }, {});
+    assert.equal(c.extra, 120);
+  }
+  const op = calcRecord({ fecha:"2026-07-06", entrada:"05:30", salida:"16:30" }, { ...OPERARIO, empNo:54 }, {});
+  assert.equal(op.extra, 30);          // 05:30–06:00 también cuenta
+});
+
+test("calcRecord: el resto de los empleados sigue con la regla de siempre", () => {
+  const c = calcRecord({ fecha:"2026-07-06", entrada:"07:00", salida:"17:30" }, { ...IVANNA, empNo:2 }, {});
+  assert.equal(c.extra, 60);           // administrativo: solo 16:30–17:30
+});
+
 /* ── calcularLiquidacion ───────────────────────────────────────────── */
 
 const P_BASE = {

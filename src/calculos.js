@@ -113,9 +113,18 @@ export const slugNombre = s => String(s).trim().toLowerCase()
 // Horas extra de operarios solo desde las 06:00
 export const OPERARIO_EXTRA_FROM = 6 * 60; // 360 min
 
+// Empleados con regla especial de horas extra (por N° de reloj):
+// se cuenta de inicio a fin de marca, todo lo que quede FUERA de su horario
+// de referencia. Ej.: horario 08:00–16:30, marca 07:00–17:30 → 2 h extra
+// (07:00–08:00 + 16:30–17:30). No aplica el piso de las 06:00 ni el
+// "no antes de la entrada" de los administrativos.
+//   36 = Ivanna Santande · 54 = Gomez Cris · 114 = Marina
+export const EMP_EXTRA_FUERA_HORARIO = new Set([36, 54, 114]);
+
 export function calcRecord(rec, empCfg, specialDays) {
   const cfg = empCfg || { entrada:"06:00", salida:"16:30", tipo:"operario" };
   const esOperario = (cfg.tipo || "operario") === "operario";
+  const extraFuera = EMP_EXTRA_FUERA_HORARIO.has(Number(cfg.empNo ?? rec.empNo));
   const dayType    = specialDays?.[rec.fecha];
   const diaSemana  = new Date(rec.fecha+"T12:00:00").getDay();
   const esSabado   = diaSemana === 6;
@@ -168,9 +177,10 @@ export function calcRecord(rec, empCfg, specialDays) {
   if (!sinExtra) {
     // Operarios: horas extra desde 06:00 am como mínimo
     // Administrativos: horas extra desde su hora de entrada configurada (no antes)
-    const limiteEntrada = esOperario ? OPERARIO_EXTRA_FROM : entRef;
+    // Regla especial (EMP_EXTRA_FUERA_HORARIO): sin límite, desde la marca de entrada
+    const limiteEntrada = extraFuera ? 0 : (esOperario ? OPERARIO_EXTRA_FROM : entRef);
     const entEfectiva   = Math.max(entMin, limiteEntrada);
-    const adelanto      = Math.max(0, entRef - entEfectiva); // siempre 0 con este límite
+    const adelanto      = Math.max(0, entRef - entEfectiva);
     const extension     = Math.max(0, salMin - salRef);
     const total         = adelanto + extension;
     if (total > 0) extra = total;
